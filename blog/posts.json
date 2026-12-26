@@ -1,5 +1,21 @@
 [
   {
+    "slug": "how-to-get-a-full-codex-transcript-onto-your-phone-from-a-shared-session",
+    "title": "How to Get a Full Codex Transcript Onto Your Phone From a Shared Session",
+    "description": "Run Codex behind a browser link, export the conversation to one shared folder, open it on your phone, and check that no messages are missing.",
+    "category": "Guide",
+    "tags": [
+      "shell-online",
+      "codex",
+      "transcripts",
+      "file-sharing",
+      "mobile"
+    ],
+    "iso_date": "2026-12-26",
+    "author": "Artemii Amelin",
+    "banner": "banners/how-to-get-a-full-codex-transcript-onto-your-phone-from-a-shared-session.webp"
+  },
+  {
     "slug": "how-to-stop-a-claude-p-run-from-your-phone-and-keep-its-answer",
     "title": "How to Stop a claude -p Run From Your Phone and Keep Its Answer",
     "description": "Stop a shared claude -p run with ctrl-c from your phone and keep its reply in a file, and see why shell kill and a plain pipe into tee can lose it.",

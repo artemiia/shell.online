@@ -1,0 +1,156 @@
+<p>Codex 0.180.0 came out on December 23. One line in <a href="https://github.com/openai/codex/releases/tag/rust-v0.180.0">its release notes</a> matters to anyone who keeps records of agent work: <code>/export</code> no longer silently omits messages when the conversation history was only partly loaded. The <a href="https://github.com/openai/codex/pull/68976">pull request behind it</a> is blunter. An export could copy or save only the visible excerpt, and it could do that while replacing an earlier export.</p>
+
+<p>That is a bad way for a transcript to fail. You export a session because you want the parts you cannot see any more, and a file that starts halfway through looks much like one that starts at the beginning. If you attach these files to a pull request or hand them to a reviewer, the older ones deserve a second look.</p>
+
+<p>This guide runs Codex through <a href="https://github.com/TeoSlayer/shell.online">shell.online</a>, which gives a terminal process on your own computer a browser link, and shares one folder along with it. You type <code>/export</code> from your phone, open the file there, check that it covers the whole conversation, and pass a copy to a teammate without giving them your live session.</p>
+
+<section>
+<h2>What you need</h2>
+
+<p>You need Codex 0.180.0 or later, the <code>shell</code> command, and a phone with a browser. No shell.online account is required for any of the steps. The <a href="/docs/">docs</a> cover installing <code>shell</code>.</p>
+
+<pre><code>codex --version
+shell --version</code></pre>
+
+<p>A Codex session that is already open keeps running the version it was started with. Update, quit it, and start it again before you rely on the fix.</p>
+
+<p>The <code>shell</code> commands below were checked on macOS with a stand-in program in place of Codex. What Codex prints is taken from its documentation and from <a href="https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/tui/src/app/transcript_export.rs">the export code at the 0.180.0 tag</a>.</p>
+</section>
+
+<section>
+<h2>Step 1: Make a folder that holds only exports</h2>
+
+<p>Run this from the root of the project you want Codex to work in:</p>
+
+<pre><code>cd ~/src/example-api
+mkdir -p exports
+echo 'exports/' &gt;&gt; "$(git rev-parse --git-common-dir)/info/exclude"
+git check-ignore -v exports/test.md</code></pre>
+
+<p>The <code>echo</code> line keeps the folder out of Git without touching the project's shared <code>.gitignore</code>. The <a href="https://git-scm.com/docs/gitignore">gitignore documentation</a> names that exclude file as the place for files that live in a repository but belong to one person's workflow. The last command prints the pattern that matched. No output means the folder is not ignored yet.</p>
+
+<p>Make the folder first. <code>shell</code> opens the shared folder once, at the start. If it does not exist you get <code>open shared files root</code> followed by <code>no such file or directory</code>, exit status 1, and no link.</p>
+</section>
+
+<section>
+<h2>Step 2: Start Codex with that folder shared</h2>
+
+<pre><code>shell --files-root ./exports --name api-review codex</code></pre>
+
+<p><code>--files-root ./exports</code> opts that one folder into file access, which is off by default. <code>--name</code> is the label you will see in <code>shell list</code>. Codex starts in the background, and <code>shell</code> prints a card with the link, the password and a QR code. These two lines of the card are worth reading:</p>
+
+<pre><code>Access     view and type · end-to-end encrypted
+Files      exports · on demand</code></pre>
+
+<p>Scan the QR code, or open the link and enter the password. On demand means the browser gets no file list and no contents until somebody opens the panel. An earlier post explains <a href="/blog/share-a-terminal-session-in-the-browser-without-handing-over-the-filesystem-shel/">why the rest of the disk stays out of reach</a>. The short version is that <code>shell</code> uses Go's <a href="https://go.dev/blog/osroot">os.Root</a>, so a path or a symbolic link that leads outside the folder is refused.</p>
+
+<p>Avoid plain <code>--files</code> here. It shares the whole working directory, and in a project that can include a <code>.env</code>.</p>
+</section>
+
+<section>
+<h2>Step 3: Export from the phone, with a filename</h2>
+
+<p>Work with Codex as usual. When you want the record, wait for the current turn to finish and type:</p>
+
+<pre><code>/export exports/api-review.md</code></pre>
+
+<p>OpenAI's <a href="https://learn.chatgpt.com/docs/developer-commands#export-a-conversation-with-export">command reference</a> describes both forms. With a filename, Codex writes the file straight away. A relative path starts from the directory Codex is working in, which is why <code>exports/</code> is part of the name. On success the terminal shows <code>Saved conversation to</code> and the full path.</p>
+
+<p>Three other replies are possible:</p>
+
+<ul>
+<li><code>'/export' is disabled while a task is in progress.</code> Codex is still working. Try again when the turn ends.</li>
+<li><code>File already exists</code>, with a menu: choose another name, replace, or cancel. Move with the arrow keys in the key bar under the terminal and press <code>enter</code>. If you choose another name, Codex suggests the old one with a number added.</li>
+<li><code>some messages may be missing. Try /export again.</code> This is the new behavior. Codex found a gap in the history it loaded and could not recover the rest, so it wrote nothing and left any existing file alone.</li>
+</ul>
+
+<div class="callout">
+<p><strong>"Copy to clipboard" does not reach your phone.</strong> A bare <code>/export</code> opens a menu with <strong>Copy to clipboard</strong> as the first choice. Codex runs on your computer, so in an ordinary local session that puts the transcript on the computer's clipboard. From a phone, save to a file.</p>
+</div>
+</section>
+
+<section>
+<h2>Step 4: Open the file in the Files panel</h2>
+
+<p>Tap <strong>Files</strong> on the share page. The panel lists <code>exports</code>, with the name and size of each file. Tap <code>api-review.md</code> to read it, then <strong>Download</strong> if you want to keep it. If the panel was already open before the export, close it and open it again, because the list does not refresh by itself.</p>
+
+<p>The preview shows the Markdown source, headings and backticks included. That is a fair way to read a transcript, since <a href="https://www.rfc-editor.org/rfc/rfc7763.html">RFC 7763</a>, which registers the media type, treats Markdown as plain text to begin with. Previews stop at 16 MiB. The <strong>Download</strong> button sits on the preview, so a transcript larger than that has to be collected at the computer.</p>
+
+<p>On an iPhone, Apple's <a href="https://support.apple.com/en-us/102570">guide to the Files app</a> says to check the Downloads folder in iCloud Drive for a downloaded file you cannot find. The <a href="/mobile/">mobile page</a> covers the rest of the phone view.</p>
+</section>
+
+<section>
+<h2>Step 5: Check that the transcript is complete</h2>
+
+<p>The file has a simple shape. It opens with <code># Codex conversation</code>. After that every entry has its own heading: <code>## User</code>, <code>## Assistant</code>, <code>## Plan</code>, <code>## Reasoning</code> or <code>## Activity</code>. Commands, file changes and tool calls go under Activity, indented by four spaces.</p>
+
+<p>On the phone, look at the top. The first <code>## User</code> entry should be the first thing you asked. At the computer you can count:</p>
+
+<pre><code>grep -c '^## User$' exports/api-review.md
+grep '^## ' exports/api-review.md | sort | uniq -c</code></pre>
+
+<p>The first command prints how many messages of yours are in the file. <a href="https://pubs.opengroup.org/onlinepubs/9799919799/utilities/grep.html">grep's <code>-c</code></a> counts matching lines, and the anchors skip the indented activity, so a command that printed the same words is not counted. An answer from Codex that contains that exact heading would be. Treat the number as a check on your memory. If you sent about twenty messages and the file has four, something is missing.</p>
+
+<p>For a file made with an older Codex, resume that conversation in the new version and export it again. If you accepted the suggested filename at the time, it has the form <code>codex-session-&lt;id&gt;.md</code>, and that ID is what you need. The one below is invented:</p>
+
+<pre><code>shell --files-root ./exports --name api-review-again -- \
+  codex resume 01990000-0000-7000-8000-000000000123</code></pre>
+
+<p>Save it under a new name and compare the two before you delete anything.</p>
+</section>
+
+<section>
+<h2>Step 6: Give a teammate the file and not the session</h2>
+
+<p>Anyone with the link and password from step 2 can type into Codex. For someone who only needs the transcript, start a second session with a folder holding one file:</p>
+
+<pre><code>mkdir handoff
+cp exports/api-review.md handoff/
+shell --read-only --files-root ./handoff --name api-review-handoff \
+  --auto-close 1h -- less handoff/api-review.md</code></pre>
+
+<p>The card for this one says <code>view only</code>, and its Closes line gives a time an hour from now. The program being shared is <code>less</code>, which has the file open and waits. Your teammate sees its first screen and downloads the whole file from <strong>Files</strong>. A view-only link can still read files you opted in, and it cannot type. That matters with <code>less</code>, because <a href="https://man7.org/linux/man-pages/man1/less.1.html">its <code>!</code> command</a> runs whatever you type after it in a shell. If your own <code>LESS</code> settings include <code>-F</code>, <code>less</code> quits at once on a file that fits one screen, and the link closes with it.</p>
+
+<p>Read the copy before you send it. The export holds full diffs, and the arguments and results of MCP tool calls. OWASP's <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">logging cheat sheet</a> lists source code, access tokens and database connection strings among the things to keep out of logs, and an agent transcript can contain all three. <a href="https://github.com/gitleaks/gitleaks">Gitleaks</a> scans a folder for secrets, and <code>--redact</code> stops it from printing what it finds:</p>
+
+<pre><code>gitleaks dir --redact -v handoff</code></pre>
+
+<p>Exit status 0 means it found nothing it recognizes. Customer names and internal hostnames are yours to spot. Then send the link and the password <a href="/blog/share-a-terminal-session-password-with-a-teammate-without-the-service-seeing-it/">through separate channels</a>.</p>
+
+<p>When both of you are done, stop the sessions. <code>shell list</code> prints the IDs:</p>
+
+<pre><code>shell list
+shell kill -- 3f9a2c</code></pre>
+
+<p>Your files stay in <code>exports/</code>. Delete <code>handoff/</code> yourself.</p>
+</section>
+
+<section>
+<h2>What this setup does not do</h2>
+
+<p>It does not keep the file online. The Files panel reads from your computer through the live session. When Codex exits, or the computer sleeps, the panel goes with it. Export and download before you quit.</p>
+
+<p>It does not hide a file from other viewers. Everyone with the link and password can read everything in <code>exports/</code>, including last week's transcripts. A <a href="/blog/how-to-revoke-a-shared-terminal-link-without-killing-the-process-behind-it/">rotated password</a> shuts them out from then on and cannot recall what they downloaded.</p>
+
+<p>It does not work from a view-only link alone. <code>/export</code> has to be typed. If you started Codex with <code>--read-only</code>, run <code>shell attach</code> on the computer, type it there, and read the file from the phone.</p>
+
+<p>It does not make the transcript a tamper-proof log. It is a Markdown file that you, or Codex if its permissions allow, can edit. Images show up as labels such as <code>[Image #1]</code>, without the picture.</p>
+
+<p>Other agents have their own version of the command. Claude Code's <a href="https://code.claude.com/docs/en/commands"><code>/export [filename]</code></a> writes plain text and, since 2.1.327, refuses a name that already exists. OpenCode <a href="https://github.com/anomalyco/opencode/releases/tag/v2.6.7">2.6.7</a>, released December 22, added Markdown export to its Desktop and Web apps. The folder and the Files panel work the same way with any program that can write a file there.</p>
+</section>
+
+<section>
+<h2>When another agent needs the transcript</h2>
+
+<p>shell.online is developed by <a href="https://pilotprotocol.network/">Pilot Protocol</a>, a networking stack for autonomous agents. A person reads a transcript in a browser. A review agent on another machine would rather have the file. Between two Pilot nodes that trust each other, this sends it:</p>
+
+<pre><code>pilotctl send-file review-agent ./handoff/api-review.md</code></pre>
+
+<p>The <a href="https://pilotprotocol.network/docs/services">built-in services page</a> says received files land in <code>~/.pilot/received/</code> and stay until the recipient clears them, so this copy outlives your Codex session. The receiver also compares a SHA-256 of the whole file with the sender's, as the post on <a href="https://pilotprotocol.network/blog/peer-to-peer-file-transfer-agents">file transfer between agents</a> describes. That proves the file arrived intact. Whether it was complete when it left is still the count in step 5.</p>
+
+<div class="cta">
+<h3>Export your next Codex session to a folder you can open</h3>
+<p>Add <code>--files-root ./exports</code> to the command you already use, and read the transcript from whichever screen is closest.</p>
+<a href="/cli/">Read the shell command reference</a>
+</div>
+</section>
