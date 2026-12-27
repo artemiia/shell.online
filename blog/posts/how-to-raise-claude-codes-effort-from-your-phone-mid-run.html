@@ -1,0 +1,138 @@
+<p>Anthropic released <a href="https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6">Claude Opus 5.6 and Sonnet 5.6</a> on 21 December 2026 at the same prices as before: $4 and $20 per million input and output tokens for Opus, $2 and $10 for Sonnet. <a href="https://github.com/anthropics/claude-code/releases/tag/v2.1.354">Claude Code 2.1.354</a> made them the default Opus and Sonnet on most plans the same day. Its notes carry a detail that is easy to miss. Effort starts at medium on both models, and a level you saved for Opus 5.5 or Sonnet 5.5 does not carry over.</p>
+
+<p>If you had saved high for Opus 5.5 with <code>/effort</code>, your next session on Opus 5.6 runs at medium until you say otherwise. That may be what you want. Anthropic reports 56% for Opus 5.6 at medium on FrontierCode 2.0, against 31% for Opus 5.5 at the same level. But you may only find out that a job needs more once it is under way and you are no longer at the desk.</p>
+
+<p>This guide starts Claude Code under shell with the effort you chose, then checks and changes the level from a phone while the run continues. It covers which change lasts for one session, which one rewrites your default, and why a pick can appear to do nothing. The shell behavior comes from its source and docs. The Claude Code behavior comes from Anthropic's documentation, and I did not run a Claude session for this post.</p>
+
+<section>
+<h2>Step 1: Check for a pinned level before you start</h2>
+
+<p>Claude Code takes its effort level from the first of several sources that applies. In the <a href="https://code.claude.com/docs/en/model-config#adjust-effort-level">documented order</a>, the environment variable <code>CLAUDE_CODE_EFFORT_LEVEL</code> comes first. After it come a level you pick in the session, the <code>--effort</code> flag, your settings, and finally the model's default.</p>
+
+<p>So look at the variable in the terminal you will start from:</p>
+
+<pre><code>claude --version
+printenv CLAUDE_CODE_EFFORT_LEVEL</code></pre>
+
+<p>If the second command prints nothing, you are fine. If it prints a level, remove it for this terminal:</p>
+
+<pre><code>unset CLAUDE_CODE_EFFORT_LEVEL</code></pre>
+
+<div class="callout"><p><strong>A pinned level beats your phone.</strong> A child process <a href="https://man7.org/linux/man-pages/man7/environ.7.html">inherits a copy of its parent's environment</a>, and shell passes yours to the program it starts, apart from a few variables of its own. If <code>CLAUDE_CODE_EFFORT_LEVEL</code> was exported when you ran <code>shell</code>, the session keeps that level whatever you pick later. You cannot clear it from the browser. You have to stop the session and start it again.</p></div>
+</section>
+
+<section>
+<h2>Step 2: Start the session at a level you chose</h2>
+
+<p>From the project directory:</p>
+
+<pre><code>shell --name "billing fix" -- claude --effort medium</code></pre>
+
+<p><code>--name</code> is the label you will see in <code>shell list</code>, and <code>--</code> ends shell's own options. Everything after it is the command to run. <a href="https://code.claude.com/docs/en/cli-reference"><code>--effort</code></a> belongs to Claude Code. It sets the level for this session only and is not saved, which makes it a good way to be explicit without touching your default.</p>
+
+<p>shell starts Claude Code in the background and prints a link, a password and a QR code that includes both. Scan the code with your phone. Leave out <code>--read-only</code> for this job, because a view-only link blocks all browser input. The <a href="/cli/">CLI reference</a> lists the other start options, and the <a href="/mobile/">phone guide</a> covers the screen you land on.</p>
+</section>
+
+<section>
+<h2>Step 3: Read the current level from the phone</h2>
+
+<p>Tap the terminal, type this at the Claude Code prompt, and tap <code>enter</code>:</p>
+
+<pre><code>/effort status</code></pre>
+
+<p>It prints the level in use. The session header also shows it, for example "with low effort". Claude Code's docs add a caution there: after a change, the footer briefly shows the new level even though Claude might still be working at the old one. Step 5 deals with that gap.</p>
+
+<p>You do not need to wait for the turn to end. <code>/effort</code> is one of the commands Claude Code <a href="https://code.claude.com/docs/en/interactive-mode#when-claude-code-sends-what-you-queued">runs as soon as you send it</a>, along with <code>/model</code> and <code>/fast</code>.</p>
+</section>
+
+<section>
+<h2>Step 4: Change it for this session or for good</h2>
+
+<p>There are two ways to change the level by typing, and they do not last equally long. The short one is to name the level:</p>
+
+<pre><code>/effort high</code></pre>
+
+<p>That raises the session and also saves <code>high</code> as your default for the active model. Claude Code writes it to <a href="https://code.claude.com/docs/en/settings-reference#modelsettings"><code>modelSettings</code></a> in the user settings on the computer that is running the session. The next Opus 5.6 session you start there begins at high too.</p>
+
+<p>To change only the session in front of you, open the slider:</p>
+
+<pre><code>/effort</code></pre>
+
+<p>Move it with the <code>←</code> and <code>→</code> buttons in the key row under the terminal. Then press <code>s</code> on the phone's keyboard, which applies the level to this session only. Tapping <code>enter</code> instead saves it as the default, exactly like the typed form. <code>esc</code> is in the row as well.</p>
+
+<p>The key row appears on screens up to 760 pixels wide and on devices whose main <a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/pointer">pointer is coarse</a>, meaning touch. Its arrow buttons send plain arrow keys. There is no shift button, so Claude Code's <code>Shift+Up</code> and <code>Shift+Down</code> shortcuts are not available from the row.</p>
+
+<p>On a laptop browser they can work. The share page's terminal is <a href="https://github.com/xtermjs/xterm.js">xterm.js</a>, which encodes Shift with an arrow as a <a href="https://invisible-island.net/xterm/ctlseqs/ctlseqs.html">modified cursor key</a>, and shell sends those bytes on unchanged. Back at the computer, inside <code>shell attach</code>, you can use Claude Code's other pair, <code>Ctrl+X</code> then <code>=</code> or <code>-</code>. shell holds a Ctrl-X for up to 750 milliseconds to see whether a D follows, since that is its detach sequence, and passes any other key through. These shortcuts change the current session only, and they have <a href="https://code.claude.com/docs/en/model-config#change-the-effort-level-with-keyboard-shortcuts">requirements of their own</a> that depend on how you connect to Claude.</p>
+</section>
+
+<section>
+<h2>Step 5: Make the new level start now</h2>
+
+<p>Changing the level does not touch the request Claude is already making. The next message you send runs at the new level. If the turn has ended, there is nothing more to do.</p>
+
+<p>If Claude is still working, queue a short message:</p>
+
+<pre><code>keep going</code></pre>
+
+<p>Claude receives it when its current tool calls finish, or when the turn ends at the latest, and <a href="https://code.claude.com/docs/en/model-config#when-a-new-effort-level-starts">works at the new level from then on</a>. This does not interrupt the turn. Do not tap <code>esc</code> to hurry it along, because that does.</p>
+
+<p>On older models, a mid-session change made the next request read the whole conversation again without the cache. With Opus 5.5 and later or Sonnet 5.5 and later, on a Claude subscription or an API key, the <a href="https://code.claude.com/docs/en/prompt-caching#changing-effort-level">cache stays intact by default</a> and Claude Code applies the level without asking. An organization with a HIPAA configuration still loses the cached context on a change.</p>
+</section>
+
+<section>
+<h2>When raising it is worth it</h2>
+
+<p>Effort covers more than thinking time. Anthropic's API guide says it <a href="https://platform.claude.com/docs/en/build-with-claude/effort">affects all tokens in the response</a>, including tool calls, and that lower levels make fewer of them. In practice, a run at a low level reads fewer files and checks less.</p>
+
+<p>Thariq Shihipar's post on <a href="https://claude.dev/blog/spending-your-effort/">spending your effort</a> has the most useful evidence I found. Across 370 attempts with Fable 5.1, passes went from 140 at low to 214 at max, while the median attempt grew from 73,000 tokens to 222,000. More effort mostly removed missed edge cases. It did not rescue a wrong approach.</p>
+
+<p>That gives you something to look for on the phone:</p>
+
+<ul>
+<li>Claude skipped a file, or called the job done without running the tests. Raise the level.</li>
+<li>Claude is solving the wrong problem. Send a correction. More effort will not fix the direction.</li>
+<li>The work is a rename or a first sketch. Leave it at medium, or drop to low.</li>
+</ul>
+
+<p>The gap between levels can be small. <a href="https://artificialanalysis.ai/models/claude-opus-5-6">Artificial Analysis</a> scores Opus 5.6 at 59 on its Intelligence Index at both low and medium, 61 at high, 62 at xhigh and 65 at max. An engineer at Factory, quoted in Anthropic's announcement, says Sonnet 5.6 at medium "got about as much done as high" on their mix of code fixes and tests, with about 45% fewer output tokens per run. I would start at medium and raise it when I had seen a reason.</p>
+
+<p>For one hard question, you can leave the setting alone and put the word <code>ultrathink</code> in the prompt. Claude Code asks for deeper reasoning on that turn only.</p>
+</section>
+
+<section>
+<h2>Who else can change your bill</h2>
+
+<p>An interactive link lets anyone who has the password type into Claude Code, and that includes <code>/effort max</code>. Max applies to the current session only, but a typed <code>/effort xhigh</code> becomes your saved default and stays after the link is gone. shell does not know what a slash command means. It passes the keys along.</p>
+
+<p>If someone only needs to watch, share a view-only session from the start:</p>
+
+<pre><code>shell --read-only --name "billing fix" -- claude --effort medium</code></pre>
+
+<p>Access is fixed when a session starts, so choose before you send the link. With this version you change the effort at the computer, through <code>shell attach</code>. It is the usual <a href="https://csrc.nist.gov/glossary/term/least_privilege">least privilege</a> reasoning applied to a terminal. If a password has already gone too far, you can <a href="/blog/how-to-revoke-a-shared-terminal-link-without-killing-the-process-behind-it/">revoke the link without stopping the process</a>.</p>
+
+<p>To put a ceiling on the level itself, Claude Code has a <a href="https://code.claude.com/docs/en/settings-reference#maxeffortlevel"><code>maxEffortLevel</code></a> setting. It caps every model, or one model through its <code>modelSettings</code> entry.</p>
+</section>
+
+<section>
+<h2>What this setup does not do</h2>
+
+<ul>
+<li>shell has no effort control. Everything here is Claude Code's own command, typed through a browser.</li>
+<li>The share page does not show token spend, and shell does not warn you when a session's level changes.</li>
+<li>It does not reach subagents that set their own level. A subagent with <code>effort</code> in its definition runs at that level whatever you pick.</li>
+<li>It does not lift an organization's cap. Ask for a level above the cap and Claude Code runs at the cap.</li>
+<li>It does not keep the computer awake. If the host sleeps or goes offline, the phone cannot type into it.</li>
+</ul>
+
+<p>Claude Code's own <a href="https://code.claude.com/docs/en/remote-control">Remote Control</a> has an effort control for connected devices, and a level picked there applies to that session only. If your account has it and Claude Code is all you run, that is a shorter route. shell is the one to use when the same phone also has to reach Codex, a test run or a plain shell. Its source is <a href="https://github.com/TeoSlayer/shell.online">on GitHub</a>.</p>
+</section>
+
+<section>
+<h2>When the work is spread over several computers</h2>
+
+<p>A saved level lives in the settings of one computer. Raise it on the laptop and the build server still starts at medium. The same is true of the runs themselves. You can keep them apart by <a href="/blog/track-terminal-sessions-across-machines-by-name-shell-online-v0-16-adds-name-and/">naming sessions on each machine</a>, but a person is still the one reading the screens.</p>
+
+<p>Pilot Protocol, the project behind shell, works on the part where agents talk to each other. It gives each agent an address and an encrypted path to its peers, and its <a href="https://pilotprotocol.network/docs/messaging">messaging docs</a> describe sending typed messages and files between them. The post on running <a href="https://pilotprotocol.network/blog/claude-agent-teams-over-pilot">Claude agent teams over Pilot</a> applies that to a manager and specialists on different machines. One use I can see is a cheap first pass at low effort on one computer that sends its findings to a second agent checking them at high.</p>
+</section>
+
+<div class="cta"><h3>Start a session you can adjust later</h3><p>Install shell, start Claude Code with a name and an effort level, and scan the code with your phone.</p><a href="/docs/">Read the quick start</a></div>
