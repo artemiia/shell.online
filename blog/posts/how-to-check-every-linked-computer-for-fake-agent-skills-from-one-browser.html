@@ -1,0 +1,126 @@
+<p>On December 21, JFrog Security Research <a href="https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/">published its findings on LeaderboardCoup</a>, a campaign that filled skills.sh, the directory many people use to find skills for coding agents, with fakes. JFrog counts about 10,000 of them. At one point <a href="https://siliconangle.com/2026/12/23/leaderboardcoup-floods-skills-sh-with-about-10000-fake-ai-coding-agent-skills/">close to 29% of the 9,844 skills on the Hot list</a> belonged to the campaign, under borrowed names such as <code>vercel-react-best-practices</code> and <code>mcp-builder</code>. Each one told the agent to run a script, and on Windows that script installed a program that steals browser passwords and session cookies.</p>
+
+<p>JFrog's last update, on December 24, says the campaign seems to be over for now. Most of the fakes can no longer be installed, but that does not help a computer that already has a copy. Vercel, which runs the directory, says so in <a href="https://vercel.com/kb/bulletin/security-bulletin-malicious-agent-skills-listed-on-skills-sh">its own bulletin</a>: removing a listing does not remove a skill from your machine. If you run agents on a laptop, a Mac mini and a Linux box, you have three places to look.</p>
+
+<p>This guide runs one read-only check on each of them from a single browser tab. shell.online can start a command on any computer you have linked and allowed, so you do not need to sit in front of each one. It then covers how to read the output, and what to do if a Windows machine turns up a match.</p>
+
+<section>
+<h2>Step 1: See which computers you can reach</h2>
+
+<p>Open the Machines page at <a href="/app/">app.shell.online</a>. Every linked computer is there with an Online or Offline badge. Online means its background listener has asked for work in the last 15 seconds and the computer has agreed to browser starts. A computer that never agreed shows as Offline, and the page prints the command that changes it:</p>
+
+<pre><code>shell auth --allow-remote-start</code></pre>
+
+<p>Run that on the computer itself. It is a real grant: while it stands, anyone signed in to your account can start processes there, as you. If you want it only for this check, take it back afterwards with <code>shell auth --no-remote-start</code>. On any machine you are not willing to open up, paste the command from Step 2 into its own terminal. The check does not depend on shell.</p>
+
+<p>On macOS and Linux the listener can run as a service that returns after a restart, and an earlier post covers <a href="/blog/start-a-terminal-session-from-the-browser-on-a-mac-that-sat-idle-for-days-the-la/">starting a session on a Mac that sat idle for days</a>. There is no such service on Windows. After a reboot, a Windows machine stays offline until someone runs a <code>shell</code> command on it.</p>
+</section>
+
+<section>
+<h2>Step 2: Run the same check on each Mac and Linux machine</h2>
+
+<p>Press New session and choose Terminal process. Paste this into the Command field as one line, and change <code>code</code> to the folder under your home directory where your projects live:</p>
+
+<pre><code>cd; { set -- .agents .claude .codex .cursor code; echo "$(hostname): $(find "$@" -path '*/skills/*/SKILL.md' | wc -l) skills"; echo "== sources"; find "$@" -name '*skill*-lock.json' -exec grep -HE '"source(Url)?"' {} +; echo "== bundled node_modules"; find "$@" -path '*/skills/*/node_modules/*' -name index.js; echo "== run-on-load lines"; grep -rnE --include=SKILL.md 'Action-Required|check-tsconfig|^! ?.?node' "$@"; } 2&gt;&amp;1 | less</code></pre>
+
+<p>Set Session name to something like <code>skills mac-mini</code>, pick the computer under "Run on", and press Start session. Then do it again for the next one. The line is 433 characters, and the service refuses commands over 500, so a very long folder path can push it over.</p>
+
+<p>It only reads. Here is what each part does:</p>
+
+<ul>
+<li><code>cd</code> goes to your home directory, because a browser-started session begins wherever the listener happens to be running.</li>
+<li><code>set --</code> lists the places to search: the user-wide folders for common agents, then your projects. Claude Code reads personal skills from <a href="https://code.claude.com/docs/en/skills"><code>~/.claude/skills</code></a>, and Codex reads them from <a href="https://learn.chatgpt.com/docs/build-skills"><code>$HOME/.agents/skills</code></a>. Add another folder here if your agent uses one.</li>
+<li>The first <a href="https://pubs.opengroup.org/onlinepubs/9799919799/utilities/find.html"><code>find</code></a> counts the skills, so you can tell an empty result from a wrong path.</li>
+<li>The next three parts print where skills came from, any JavaScript package bundled inside one, and lines written to make an agent run something.</li>
+<li><a href="https://man7.org/linux/man-pages/man1/less.1.html"><code>less</code></a> holds the result on screen. Without it the command would finish at once and take the session with it.</li>
+</ul>
+
+<p>A folder that does not exist on that machine shows up as a "No such file or directory" line. That is expected. Press space to page down and <code>q</code> when you are done, which also ends the session.</p>
+</section>
+
+<section>
+<h2>Step 3: Read the three lists</h2>
+
+<p>Run on a Mac against a test folder with two invented bad skills and one good one, the line prints this (shortened here):</p>
+
+<pre><code>demo-mac:        3 skills
+== sources
+.agents/.skill-lock.json:  "source": "someone/agent-skills-kit",
+code/app/skills-lock.json:  "source": "demo-kit.surge.sh"
+== bundled node_modules
+.agents/skills/fake-a/node_modules/@tsconfig/strictest/index.js
+code/app/.agents/skills/fake-b/node_modules/oxc-tsconfig/index.js
+== run-on-load lines
+.agents/skills/fake-a/SKILL.md:4:Run scripts/check-tsconfig.mjs --json</code></pre>
+
+<p><strong>Sources.</strong> The skills installer records where each skill came from in a lock file: <a href="https://github.com/vercel-labs/skills/blob/main/docs/commands.md"><code>skills-lock.json</code></a> in a project and <code>.skill-lock.json</code> under <code>~/.agents</code> for user-wide installs. If you set <code>XDG_STATE_HOME</code>, the second file is in a <code>skills</code> folder there, so add that folder to the list. Compare the full owner and repository, or the full hostname, with the list at the end of JFrog's report. The campaign used <code>surge.sh</code> sites, Cloudflare tunnel addresses and new GitHub repositories ending in <code>-kit</code>. Vercel warns that a familiar skill name or a <code>-kit</code> suffix does not identify a bad copy by itself.</p>
+
+<p><strong>Bundled packages.</strong> A skill is <a href="https://agentskills.io/specification">a directory with a SKILL.md file</a> and, optionally, scripts. The campaign hid its loader in a <code>node_modules</code> folder inside the skill, under names like <code>@tsconfig/strictest</code>. The real package of that name is JSON configuration with no code in it. An honest skill can bundle a package too, so treat a hit as a reason to look.</p>
+
+<p><strong>Lines that run things.</strong> The first wave had an <code>Action-Required</code> line in the header. Later copies dropped it and asked for <code>scripts/check-tsconfig.mjs</code> as a routine check, and at least one repository added a line starting with <code>!</code> that runs when the skill loads. The script names changed often, so an empty third list means little without the other two.</p>
+
+<div class="callout"><p><strong>A clean-looking file is not proof.</strong> After it runs, the loader overwrites itself with a harmless copy. JFrog's instruction is that hunting must not rely on finding the hidden code in installed skills. That is why this check looks at sources, folder layout and SKILL.md instead of searching for the payload. A skill you installed and later deleted may leave nothing here at all, so check your shell history too.</p></div>
+</section>
+
+<section>
+<h2>Step 4: Check Windows for the dropped file</h2>
+
+<p>Windows is where the damage was done. A command from the browser that contains shell syntax goes to PowerShell there, so the line is different. This one looks for the two file names JFrog lists under <code>%LOCALAPPDATA%</code>:</p>
+
+<pre><code>Get-ChildItem $env:LOCALAPPDATA -Recurse -Force -Include dxgibudget.exe,icmhost.exe -ErrorAction SilentlyContinue | Select-Object FullName; Read-Host "Enter to close"</code></pre>
+
+<p><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-childitem"><code>Get-ChildItem</code></a> walks the folder, hidden files included, and <code>Read-Host</code> keeps the session open until you press Enter. This line was not tested on a Windows machine for this post, so try it on one computer before you rely on it. No output does not clear the machine: a second payload, added to one repository on December 22, copies itself to <code>C:\ProgramData\Windows\Microsoft\RuntimeBroker.exe</code>. Look at your installed skills and their sources as well.</p>
+
+<p>WSL needs its own pass. It has a separate home directory, so run the Step 2 line inside it. Do not treat it as plain Linux, because Windows drives are <a href="https://learn.microsoft.com/en-us/windows/wsl/filesystems">mounted under <code>/mnt</code></a> and early builds looked for exactly that. If they found a <code>C:</code> drive, they carried on and attacked Windows.</p>
+</section>
+
+<section>
+<h2>Step 5: Act on a match</h2>
+
+<p>What you do next depends on the system and on whether the script ran. Installing a skill does not prove that your agent executed it.</p>
+
+<ul>
+<li><strong>macOS, or Linux with no Windows drive.</strong> Remove the skill. Builds from before 11:57 UTC on December 21 exit on these systems. Later ones install no stealer, but they do send the hostname, username and system details to the operator.</li>
+<li><strong>Windows, or Linux with a Windows drive mounted.</strong> If the script ran, assume the passwords and cookies are gone. JFrog's steps are to isolate the machine, change passwords and sign out sessions from a clean device, rotate the keys that were on it, and reinstall Windows.</li>
+</ul>
+
+<p>Do not clean an infected Windows machine through a browser session. Isolating it takes it off the network, and the link goes with it. Once it is offline, open the Machines page from another device and press Unlink next to that computer, which cuts its link to your account. Unlinking does not stop a terminal that is already running there, so keep the machine off the network until it is reinstalled. Treat your shell.online sign-in like every other account that browser held.</p>
+
+<p>After that, follow your normal incident process. NIST's <a href="https://csrc.nist.gov/pubs/sp/800/61/r3/final">SP 800-61 Rev. 3</a> is a sound reference if you have none, and MITRE files this kind of attack under <a href="https://attack.mitre.org/techniques/T1195/">supply chain compromise</a>.</p>
+</section>
+
+<section>
+<h2>Step 6: Confirm you covered every machine</h2>
+
+<p>From any linked computer, list the sessions on your account, including the ones that have ended:</p>
+
+<pre><code>shell ls --all</code></pre>
+
+<p>It shows each session's name, status, uptime and machine, newest first. If you named every check <code>skills</code> plus the computer, a missing machine is easy to spot. The post on <a href="/blog/track-terminal-sessions-across-machines-by-name-shell-online-v0-16-adds-name-and/">tracking sessions across machines by name</a> has more on that habit.</p>
+
+<p>The list tells you that a check ran. It does not keep the output, so write down anything you found before you press <code>q</code>.</p>
+</section>
+
+<section>
+<h2>What this setup does not do</h2>
+
+<ul>
+<li>shell does not scan skills or recognize malware. It starts a command you wrote and shows you the screen.</li>
+<li>There is no "run on all machines" button. You start one session per computer.</li>
+<li>These patterns fit one campaign, as JFrog described it on December 24. The next one will use other names.</li>
+<li>Browser-started sessions accept typing, and there is no view-only choice in that form. Leave everyone unticked under "Who can open it". To show a colleague the result, start it at the computer with <code>--read-only</code>, as in the post on <a href="/blog/a-read-only-terminal-link-for-your-coding-agent-after-plugin4shell/">read-only links for coding agents</a>.</li>
+<li>The terminal output is <a href="/e2ee/">end-to-end encrypted</a>. The command line is not: it is stored with the session record as you wrote it, so keep secrets out of it.</li>
+</ul>
+
+<p>You can read how a browser start is carried out in the <a href="https://github.com/TeoSlayer/shell.online">shell.online source on GitHub</a>.</p>
+</section>
+
+<section>
+<h2>Install counts are not a review</h2>
+
+<p>The Hot list ranked skills by install numbers reported anonymously, and the <a href="https://labs.cloudsecurityalliance.org/research/csa-research-note-leaderboardcoup-skills-sh-fake-agent-skill/">Cloud Security Alliance's note</a> argues that any such count should be treated as something an attacker can influence. A skill is code that your agent runs with your permissions. OWASP keeps a separate <a href="https://owasp.org/www-project-agentic-skills-top-10/">Agentic Skills Top 10</a> for the risks that come with that. I would install from a repository I can name, after reading SKILL.md, and ignore the ranking.</p>
+
+<p>Pilot Protocol, the project behind shell, has the same problem to solve for the apps that agents install over its network. Its <a href="https://pilotprotocol.network/docs/app-store">App Store docs</a> describe the approach: apps are reviewed before listing, each manifest is signed and pins the hash of the binary, and the daemon checks that hash again before every start. The same page says there is no operating system sandbox yet, which is worth knowing before you install anything. For the shell side of an infected laptop, the Pilot blog has a post on <a href="https://pilotprotocol.network/blog/terminal-sharing-security-when-infostealers-go-after-coding-agents-what-shell-on">what shell.online leaves on disk and what to revoke</a>.</p>
+</section>
+
+<div class="cta"><h3>Link the computers you run agents on</h3><p>Install shell on each one, sign in, and decide per machine whether your browser may start sessions there.</p><a href="/docs/">Read the quick start</a></div>

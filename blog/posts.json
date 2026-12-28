@@ -1,5 +1,21 @@
 [
   {
+    "slug": "how-to-check-every-linked-computer-for-fake-agent-skills-from-one-browser",
+    "title": "How to Check Every Linked Computer for Fake Agent Skills From One Browser",
+    "description": "Look for LeaderboardCoup's fake agent skills on each computer you run agents on, with one read-only command started from a browser, and know what to do about a match.",
+    "category": "Security",
+    "tags": [
+      "shell-online",
+      "agent-skills",
+      "supply-chain",
+      "leaderboardcoup",
+      "remote-start"
+    ],
+    "iso_date": "2026-12-28",
+    "author": "Artemii Amelin",
+    "banner": "banners/how-to-check-every-linked-computer-for-fake-agent-skills-from-one-browser.webp"
+  },
+  {
     "slug": "how-to-raise-claude-codes-effort-from-your-phone-mid-run",
     "title": "How to Raise Claude Code's Effort From Your Phone Mid-Run",
     "description": "Opus 5.6 and Sonnet 5.6 start at medium effort in Claude Code. Check the level from a phone, raise it during a run, and avoid changing your default by accident.",
