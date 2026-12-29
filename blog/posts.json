@@ -1,5 +1,21 @@
 [
   {
+    "slug": "how-to-run-a-jules-scheduled-task-from-cron-and-answer-it-from-your-phone",
+    "title": "How to Run a Jules Scheduled Task From Cron and Answer It From Your Phone",
+    "description": "Google Jules closes on December 31. Move a scheduled prompt to cron on your own computer, give it a real terminal with shell, and answer its questions from a phone.",
+    "category": "Guide",
+    "tags": [
+      "shell-online",
+      "jules",
+      "claude-code",
+      "cron",
+      "scheduled-tasks"
+    ],
+    "iso_date": "2026-12-29",
+    "author": "Artemii Amelin",
+    "banner": "banners/how-to-run-a-jules-scheduled-task-from-cron-and-answer-it-from-your-phone.webp"
+  },
+  {
     "slug": "how-to-check-every-linked-computer-for-fake-agent-skills-from-one-browser",
     "title": "How to Check Every Linked Computer for Fake Agent Skills From One Browser",
     "description": "Look for LeaderboardCoup's fake agent skills on each computer you run agents on, with one read-only command started from a browser, and know what to do about a match.",

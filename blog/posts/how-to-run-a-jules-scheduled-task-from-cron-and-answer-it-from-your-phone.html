@@ -1,0 +1,157 @@
+<p>Google is closing Jules this week. Its <a href="https://jules.google/docs/changelog/2026-10-29/">notice of 29 October 2026</a> says the coding agent "will wind down on December 31, 2026", and it has been read-only since 11 November. Your code, branches and pull requests are in GitHub and stay there. What disappears is the part that lived inside Jules, including any <a href="https://jules.google/docs/scheduled-tasks/">scheduled tasks</a>: the daily or weekly prompts that tidied a codebase without anyone retyping them.</p>
+
+<p>A scheduled prompt is easy to move. It is some text and a time, and your own computer already has cron. The awkward part is that cron gives a program no terminal. An interactive coding agent expects one, and when it stops to ask permission for a command there is nobody to ask and nowhere to show the question.</p>
+
+<p><a href="https://github.com/TeoSlayer/shell.online">shell</a> fills that gap. It starts a command in a terminal of its own and gives you a browser link to it, and it does not need a terminal to start from. This guide takes one Jules task, runs it from cron with Claude Code, and answers its questions from a phone. I tested the script on macOS in an environment as bare as cron's, with a stand-in for <code>claude</code> and a local test relay. I did not run Claude Code or the Jules export, so what they do here comes from their documentation.</p>
+
+<section>
+<h2>Step 1: Get the prompt out of Jules</h2>
+
+<p>If Jules is still open when you read this, take the export first. Google's notice asks you to install its command-line tool and sign in:</p>
+
+<pre><code>npm install -g @google/jules
+jules login</code></pre>
+
+<p>You then paste the export prompt from the same page into a command-line coding agent started in your home directory. The script inside that prompt writes a folder called <code>jules-export</code>. Scheduled tasks go into <code>scheduled-tasks.json</code>, and setup scripts recovered from old sessions go into a folder per repository. Google describes the endpoints behind it as undocumented, so open the file and check that your prompts are there.</p>
+
+<p>The same folder has an <code>env-variables.json</code>, and the prompt tells the agent not to print the values in it. Keep the folder out of your repositories, and do not run the export in a terminal you are sharing.</p>
+
+<p>If the service has already gone, write the prompt again by hand. Pull requests the task opened are a good record of what it used to do.</p>
+</section>
+
+<section>
+<h2>Step 2: Give the task its own clone</h2>
+
+<p>Jules <a href="https://jules.google/docs/">worked in a virtual machine</a> with its own copy of the code. Your computer has your half-finished changes in it, so give the job a separate clone:</p>
+
+<pre><code>mkdir -p ~/nightly
+git clone git@github.com:example/webshop.git ~/nightly/webshop
+cd ~/nightly/webshop
+claude</code></pre>
+
+<p>Start <code>claude</code> there once by hand and quit it. In a folder it has not seen, an interactive session opens with <a href="https://code.claude.com/docs/en/security">a workspace trust dialog</a>, and you want that answered before the first scheduled run.</p>
+
+<p>Save the prompt as <code>~/nightly/tidy.md</code>. Say where the job ends, since nobody will be there to tell it:</p>
+
+<pre><code>Remove unused imports under src/ and run the test suite.
+Commit the result on the current branch. Do not push.
+If the tests fail, stop and explain why.</code></pre>
+</section>
+
+<section>
+<h2>Step 3: Write the script cron will run</h2>
+
+<p>Save this as <code>~/nightly/tidy.sh</code>:</p>
+
+<pre><code>#!/bin/sh
+umask 077
+exec >"$HOME/nightly/tidy.log" 2>&amp;1
+umask 022
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export LANG=en_US.UTF-8
+
+cd "$HOME/nightly/webshop" || exit 1
+if [ -n "$(git status --porcelain)" ]; then
+  echo "uncommitted changes in the clone"
+  exit 1
+fi
+git fetch --quiet origin || exit 1
+git switch --quiet -c "tidy-$(date +%F)" origin/main || exit 1
+
+exec shell --name tidy --auto-close 3h -- \
+  claude --permission-mode acceptEdits "$(cat "$HOME/nightly/tidy.md")"</code></pre>
+
+<p>From the top:</p>
+
+<ul>
+<li>The first lines send all output to a log that only your user can read. The callout below explains why that matters.</li>
+<li><code>PATH</code> has to be set. The bare environment I tested with had <code>/usr/bin:/bin</code> and nothing else, and the first attempt ended in <code>shell: command not found</code>. Run <code>command -v shell claude git</code> in your normal terminal and make sure each folder it prints is in that line.</li>
+<li>The <code>git status</code> check stops the run if yesterday's session left edits it never committed. Without it those edits would follow you onto today's branch.</li>
+<li><a href="https://git-scm.com/docs/git-switch"><code>git switch -c</code></a> creates a branch named after the date from the newest <code>main</code>. It refuses if the branch exists, so a second run on the same day stops there.</li>
+<li><code>--name tidy</code> labels the session in <code>shell list</code> and the web app. <code>--auto-close 3h</code> ends the program three hours after it starts, whether or not it has finished. Everything after <code>--</code> belongs to the agent.</li>
+<li><a href="https://code.claude.com/docs/en/cli-reference"><code>claude "query"</code></a> starts an interactive session with a first prompt. The more usual choice for a script is <code>claude -p</code>, which prints a result and exits. Here you want the session that can stop and ask.</li>
+<li><a href="https://code.claude.com/docs/en/permission-modes"><code>acceptEdits</code></a> lets Claude edit files in the working directory without a prompt, along with a few file commands such as <code>mv</code> and <code>rm</code>. Other commands can still raise a question. Leave the option out if you want to approve the edits too.</li>
+</ul>
+
+<p>The prompt stays in its own file for a reason. In a crontab line an unescaped percent sign <a href="https://man7.org/linux/man-pages/man5/crontab.5.html">becomes a newline</a> and the rest of the line is fed to the command as input. A prompt that mentions "80% coverage" would be cut in half. So would the <code>date +%F</code> above.</p>
+</section>
+
+<div class="callout"><p><strong>The start card in the log contains the session password.</strong> With no terminal to print on, <code>shell</code> writes its link and password wherever its output goes. Under cron that means a log file, or <a href="https://pubs.opengroup.org/onlinepubs/9799919799/utilities/crontab.html">a mail to you</a> if nothing is redirected. OWASP lists passwords among the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">data to keep out of logs</a>, and MITRE has <a href="https://cwe.mitre.org/data/definitions/532.html">a weakness entry</a> for exactly this. Redirecting in the crontab line does not help: that file is created before the script's <code>umask</code> runs, and in my test it came out with mode 0644, which other users may read. Opened inside the script, it had mode 0600.</p></div>
+
+<section>
+<h2>Step 4: Try it with cron's environment</h2>
+
+<p>Do not wait for tomorrow to find a missing folder in <code>PATH</code>. This runs the script with an almost empty environment:</p>
+
+<pre><code>env -i HOME="$HOME" LOGNAME="$LOGNAME" SHELL=/bin/sh \
+  PATH=/usr/bin:/bin /bin/sh "$HOME/nightly/tidy.sh"
+cat ~/nightly/tidy.log
+shell list</code></pre>
+
+<p>The first command prints nothing, because the script sends everything to the log. The log should show the start card with a name, a link, a password and a closing time. <code>shell list</code> should show one row called <code>tidy</code>. Three failures are worth recognizing:</p>
+
+<ul>
+<li><code>exec: "claude": executable file not found in $PATH</code> means the folder holding <code>claude</code> is missing from the script.</li>
+<li>A Git error about access means the fetch relied on a key or agent that only your login session has.</li>
+<li><code>a branch named 'tidy-...' already exists</code> means you have already run it today. Step 5 shows how to remove it.</li>
+</ul>
+
+<p>This does not reproduce everything about cron. In particular it still runs inside your login session, where the macOS Keychain is normally open. Anthropic's <a href="https://code.claude.com/docs/en/authentication">authentication page</a> says Claude Code keeps its login there, and offers <code>claude setup-token</code> for places where a browser login is not available. Make the first real cron entry one that fires a few minutes from now, and check that Claude Code opens signed in.</p>
+</section>
+
+<section>
+<h2>Step 5: Put it on the schedule</h2>
+
+<p>Stop the test session with <code>shell kill -- &lt;ID&gt;</code>, using the ID from the list. Discard anything the test left behind, then remove its branch:</p>
+
+<pre><code>cd ~/nightly/webshop
+git status
+git switch main
+git branch -D "tidy-$(date +%F)"</code></pre>
+
+<p>Now run <code>crontab -e</code> and add one line:</p>
+
+<pre><code>30 8 * * 1-5 /bin/sh "$HOME/nightly/tidy.sh"</code></pre>
+
+<p>That is 08:30 from Monday to Friday. Jules tasks could run at night because nothing there needed you. I would put this one at a time when you have your phone and could answer it. At 03:00 the first question would sit unanswered until the deadline ended the session.</p>
+
+<p>The computer has to be awake as well. Apple's documentation says that if a Mac is asleep or off, <a href="https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/ScheduledJobs.html">cron jobs do not run until the next designated time</a>. The same page recommends launchd over cron, and launchd does run a missed calendar job when the Mac wakes. I used cron here because the same line works on Linux.</p>
+</section>
+
+<section>
+<h2>Step 6: Answer it from your phone</h2>
+
+<p>A link that changes every morning is no use if it is sitting in a log at home. Run <code>shell auth</code> once on the computer to link it to an account. From then on each session is listed at <a href="/app/">app.shell.online</a> as it starts, under the name from the script. Set up the account's personal vault too, and the password is saved there in encrypted form. Without the vault, get it on the computer with <code>shell password &lt;ID&gt;</code>.</p>
+
+<p>Open the <code>tidy</code> session on the phone and you see Claude Code's own screen. If it is waiting for permission to run the tests, answer with the keys under the terminal, which the <a href="/mobile/">phone guide</a> describes. The link accepts typing by default, and it has to for this. Adding <code>--read-only</code> would let you watch the question but not answer it.</p>
+
+<p>When Claude finishes, the session stays open at its input box until the three hours are up, so you can ask what changed. After the deadline the link is closed. The branch is still in <code>~/nightly/webshop</code>, and that is where you review it:</p>
+
+<pre><code>cd ~/nightly/webshop
+git log --oneline origin/main..HEAD
+git diff origin/main...HEAD</code></pre>
+
+<p>Two older posts go further into this. One covers <a href="/blog/how-to-watch-a-coding-agent-remotely-after-you-turn-off-its-permission-prompts/">watching an agent whose prompts are turned off</a>, and the other <a href="/blog/how-to-revoke-a-shared-terminal-link-without-killing-the-process-behind-it/">revoking a link without stopping the process</a>.</p>
+</section>
+
+<section>
+<h2>What this setup does not do</h2>
+
+<ul>
+<li>It does not tell you when a question is waiting. You have to open the app and look, which is another reason to pick a predictable hour.</li>
+<li>It does not isolate the agent the way a virtual machine did. The clone protects your working copy, but the process runs as you and can reach what you can reach. The <a href="/docker/">Docker guide</a> is the place to start if you want a container around it.</li>
+<li>It does not open a pull request. The prompt says not to push, and I would keep it that way until you have read a few of these branches.</li>
+<li>It is written for cron, not systemd timers. By default systemd <a href="https://man7.org/linux/man-pages/man5/systemd.kill.5.html">kills every process left in a unit's control group</a> when the unit stops, and a background session counts as one of those.</li>
+<li>It does not keep a run history. The log holds the latest start card only.</li>
+</ul>
+
+<p>If you never want to be asked anything, you do not need shell for this. Claude Code has <a href="https://code.claude.com/docs/en/routines">cloud scheduled tasks</a>, in research preview, that clone the repository for each run. GitHub Actions can <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows">start a workflow on a schedule</a>. Google points Jules users toward <a href="https://antigravity.google/product/antigravity-cli">Antigravity</a>, its agent platform.</p>
+</section>
+
+<section>
+<h2>Letting another agent know the job ran</h2>
+
+<p>shell is developed by Pilot Protocol, a networking stack for agents, and one part of it suits a scheduled job. Each Pilot node runs its own <a href="https://pilotprotocol.network/docs/pubsub">event stream</a>, so a script can publish a line to a trusted peer and whatever is subscribed there receives it. The documentation notes that a subscription ends when its connection drops, so treat it as a signal and not as a record. For the connection to the terminal itself, Pilot's post on <a href="https://pilotprotocol.network/blog/keep-a-terminal-session-alive-after-a-disconnect-what-a-long-agent-run-on-shell">what happens to a session after a disconnect</a> explains what your phone gets back when it reconnects.</p>
+</section>
+
+<div class="cta"><h3>Move one task this week</h3><p>Install shell, run the script by hand in a bare environment, and add the cron line once the log looks right.</p><a href="/docs/">Read the shell documentation</a></div>
