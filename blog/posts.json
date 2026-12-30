@@ -1,5 +1,21 @@
 [
   {
+    "slug": "how-to-share-claude-code-from-a-windows-pc-and-answer-it-on-your-phone",
+    "title": "How to Share Claude Code From a Windows PC and Answer It on Your Phone",
+    "description": "Install shell from PowerShell, run Claude Code in a browser link, and answer its delete prompts from a phone before the two-minute countdown on them runs out.",
+    "category": "Guide",
+    "tags": [
+      "shell-online",
+      "claude-code",
+      "windows",
+      "powershell",
+      "permission-prompts"
+    ],
+    "iso_date": "2026-12-30",
+    "author": "Artemii Amelin",
+    "banner": "banners/how-to-share-claude-code-from-a-windows-pc-and-answer-it-on-your-phone.webp"
+  },
+  {
     "slug": "how-to-run-a-jules-scheduled-task-from-cron-and-answer-it-from-your-phone",
     "title": "How to Run a Jules Scheduled Task From Cron and Answer It From Your Phone",
     "description": "Google Jules closes on December 31. Move a scheduled prompt to cron on your own computer, give it a real terminal with shell, and answer its questions from a phone.",
