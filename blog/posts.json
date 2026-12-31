@@ -1,5 +1,21 @@
 [
   {
+    "slug": "how-to-stop-a-shared-opencode-session-so-it-stays-stopped",
+    "title": "How to Stop a Shared OpenCode Session So It Stays Stopped",
+    "description": "Share OpenCode's new Rust client in a browser link, and end a run in the right order, because shell kill closes the client while OpenCode's own server keeps working.",
+    "category": "Guide",
+    "tags": [
+      "shell-online",
+      "opencode",
+      "coding-agents",
+      "background-server",
+      "process-control"
+    ],
+    "iso_date": "2026-12-31",
+    "author": "Artemii Amelin",
+    "banner": "banners/how-to-stop-a-shared-opencode-session-so-it-stays-stopped.webp"
+  },
+  {
     "slug": "how-to-share-claude-code-from-a-windows-pc-and-answer-it-on-your-phone",
     "title": "How to Share Claude Code From a Windows PC and Answer It on Your Phone",
     "description": "Install shell from PowerShell, run Claude Code in a browser link, and answer its delete prompts from a phone before the two-minute countdown on them runs out.",

@@ -1,0 +1,137 @@
+<p>OpenCode published <a href="https://github.com/anomalyco/opencode/releases/tag/cli-rs-v0.1.0-preview.11">preview 11 of <code>opencode-native</code></a> on December 30. It is a terminal client for OpenCode rewritten in Rust, it looks like the one you already have, and the release notes say the two "share your sessions, settings and background server, so you can switch between them at any time."</p>
+
+<p>The words to notice are "background server." OpenCode's <a href="https://opencode.ai/docs/cli/">CLI documentation</a> says that by default every local client connects to one shared server for your user account, and that this server owns the sessions, the permissions and the tool execution. The window you look at is only a client. If you share that window with <a href="https://github.com/TeoSlayer/shell.online">shell</a>, watch from your phone and then stop the session, you have stopped the window. The agent is somewhere else.</p>
+
+<p>For this post that was tested on a Mac with Apple silicon, using preview 11, a build of shell's current source, a local test relay and a stand-in model that sent one line per second. After <code>shell kill</code>, the model was still answering 21 seconds later, when the test ended. This guide shares the new client from a browser link and then stops it in the order that holds.</p>
+
+<section>
+<h2>Step 1: Install the preview next to your OpenCode</h2>
+
+<p>Update your existing <code>opencode</code> to 2.7.0 or later first, and close the OpenCode windows you opened before the update. The release notes ask for this because an older version and the preview will each restart the server with their own copy. <a href="https://runtimewire.com/article/opencode-s-rust-terminal-preview-now-bundles-server-version-2-6-7">Runtime Wire's report on the previous preview</a> points out the consequence: a session that was working continues, but the model may repeat its current step, so a command can run twice.</p>
+
+<p>Download the archive for your computer and <code>SHA256SUMS</code> from the release page into one folder. On an Apple silicon Mac, check and unpack it like this:</p>
+
+<pre><code>shasum -a 256 --ignore-missing -c SHA256SUMS
+mkdir -p ~/.opencode/native ~/.local/bin
+tar -xzf opencode-native-0.1.0-preview.11-aarch64-apple-darwin.tar.gz \
+  -C ~/.opencode/native --strip-components=1
+ln -sf ~/.opencode/native/opencode-native ~/.local/bin/opencode-native</code></pre>
+
+<p>The first command prints the file name followed by <code>OK</code>. The folder also holds a program called <code>opencode</code>, which is the server. Leave it there and link only <code>opencode-native</code>, as above. Make sure <code>~/.local/bin</code> is on your <code>PATH</code>. The notes also say to be online for the first start on a Mac, because macOS <a href="https://support.apple.com/en-us/102445">checks the developer signature and notarization</a> of software from outside the App Store.</p>
+
+<p>This is a preview. Its authors say they have run it by hand on Linux x64 and have not tried every platform interactively. Everything below about stopping comes from the shared server, so the documentation's description applies to the regular <code>opencode</code> client too, though only the Rust one was tested here.</p>
+</section>
+
+<section>
+<h2>Step 2: Start it under shell</h2>
+
+<p>Go to a project with its work committed. <a href="https://git-scm.com/docs/git-status"><code>git status</code></a> should have nothing to report. Then run:</p>
+
+<pre><code>cd ~/code/invoices
+shell --name invoices opencode-native</code></pre>
+
+<p>shell runs the client in the background and prints a card. The part you need later looks like this:</p>
+
+<pre><code>  Name       invoices
+  Access     view and type · end-to-end encrypted
+  Closes     when the task exits
+
+  Rejoin     shell attach 01EXAMPLE0
+  Stop       shell kill -- 01EXAMPLE0</code></pre>
+
+<p>Open the link on your phone, enter the password, and type a request. <code>opencode-native -c</code> in place of <code>opencode-native</code> continues your last session in that project.</p>
+
+<p>Be careful about who else gets this link. In the OpenCode interface, <a href="https://opencode.ai/docs/cli/tui/"><code>/sessions</code> lists your earlier conversations</a>, and Ctrl+A in that list switches to sessions from all projects. A person who can type into the shared client can use that list as well. For someone who only needs to watch, start the session with <code>shell --read-only</code>, which blocks browser input at the relay. They will still see whatever you open.</p>
+
+<p>One difference from <code>shell opencode</code>: when an OpenCode agent runs that exact command through its own shell tool, shell starts a <a href="/blog/let-a-coding-agent-share-its-own-terminal-session-in-the-browser-the-shell-onlin/">fork of the current conversation</a>. It recognizes the program by the name <code>opencode</code>, so <code>opencode-native</code> does not get that treatment.</p>
+</section>
+
+<section>
+<h2>Step 3: See which process does the work</h2>
+
+<p>With the session running, open another terminal on the same computer:</p>
+
+<pre><code>ps -axo pid,ppid,command | grep "[o]pencode serve"</code></pre>
+
+<p>You should see one line ending in <code>opencode serve --service</code>. That is the shared server. It is started as a detached process in a session of its own, which is what <a href="https://man7.org/linux/man-pages/man2/setsid.2.html"><code>setsid</code></a> does on Unix systems.</p>
+
+<p>That matters because of how shell stops things. On macOS and Linux, <code>shell kill</code> sends SIGTERM to the process group of the program it started, waits up to two seconds, and sends <a href="https://man7.org/linux/man-pages/man7/signal.7.html">SIGKILL, which cannot be caught</a>, if the program is still there. The client is in that group. The server is not. The same signals are behind the Stop button in the <a href="/app/">web app</a> and an <code>--auto-close</code> deadline, so none of them reaches the server.</p>
+
+<p>There is nothing odd about the design. <a href="https://github.com/tmux/tmux/wiki/Getting-Started">tmux</a> also keeps programs running in a server while its clients come and go. It is useful when your laptop's terminal crashes. It is a surprise only when you believe you pressed stop.</p>
+</section>
+
+<section>
+<h2>Step 4: Interrupt the turn before you close anything</h2>
+
+<p>On the phone, press <strong>esc</strong> in the key row under the terminal. OpenCode shows "again to interrupt" next to its esc hint. Press <strong>esc</strong> a second time. <a href="https://opencode.ai/docs/cli/keybinds/">Escape is the default key for interrupting a session</a>, and if you have rebound it, use your own key.</p>
+
+<p>Wait until the screen says the turn was interrupted. In the test, the connection to the model dropped within about two seconds of the second key press.</p>
+
+<p>If the phone has no signal, do it at the computer. <code>shell attach</code> with the session ID puts the same client in your terminal, and the same two presses work there. Press Ctrl-X, then D, to leave again.</p>
+
+<p>This step makes the stop final. OpenCode records when a turn begins and clears that record when the turn ends. An interrupt ends the turn. Closing the window, or killing the server, does not.</p>
+</section>
+
+<section>
+<h2>Step 5: Close the link, then the server</h2>
+
+<p>Now end the shared session on the computer:</p>
+
+<pre><code>shell list
+shell kill -- 01EXAMPLE0</code></pre>
+
+<p>The browser link closes with it. If you are finished with OpenCode for the day, stop the server too:</p>
+
+<pre><code>opencode-native service stop
+opencode-native service status</code></pre>
+
+<p>The second command prints <code>stopped</code>. While the server runs, it prints a local address instead. Every OpenCode client on your account uses this server, so check your other windows before you stop it.</p>
+
+<div class="callout"><p><strong>Stopping the server is a pause.</strong> In the test, <code>service stop</code> in the middle of a turn did end the work, and the next <code>service start</code> picked the same turn up within a second, with no client open and nobody asking. The <a href="https://raw.githubusercontent.com/anomalyco/opencode/cli-rs-v0.1.0-preview.11/packages/core/src/session/execution/restart.ts">source code for restarts</a> says a graceful shutdown keeps the turn's claim "on purpose," so that it resumes. Opening any OpenCode client starts the server again when none is running. Interrupt first, and the turn stays ended: the same restart after two esc presses sent nothing to the model.</p></div>
+
+<p>The source also describes recovery as "at-least-once," meaning an action from the interrupted step can happen again. That is harmless for a test run and less so for a deploy or a payment script. Amazon's article on <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">making retries safe</a> explains how to write commands that survive being repeated.</p>
+</section>
+
+<section>
+<h2>Step 6: Use a private server for a one-off job</h2>
+
+<p>If you want <code>shell kill</code> to take the server down as well, give the client one of its own:</p>
+
+<pre><code>shell --name invoices-once --auto-close 45m opencode-native --standalone</code></pre>
+
+<p><code>--standalone</code> starts a private server that exits when its client does. In the test, the model connection dropped within two seconds of <code>shell kill</code>, and the private server was gone when checked five seconds after it. With this flag, an <code>--auto-close</code> deadline also ends the work.</p>
+
+<p>It has the same catch, one step removed. Private and shared servers use the same session database. When the shared server started after a standalone turn had been killed, it found the unfinished turn and carried on with it. So <code>--standalone</code> covers the case where you forget the server, and two presses of esc are still what ends the turn.</p>
+</section>
+
+<section>
+<h2>If you already closed the link</h2>
+
+<p>Suppose you ran <code>shell kill</code> an hour ago and now wonder. Run <code>opencode-native service status</code>. If it prints an address, the server is up and a turn may be running. Go to the project folder and open the conversation again:</p>
+
+<pre><code>shell --name invoices opencode-native -c</code></pre>
+
+<p>If the screen is moving, press esc twice. Then look at what changed with <code>git status</code> and <a href="https://git-scm.com/docs/git-diff"><code>git diff</code></a> before you give it anything new to do.</p>
+</section>
+
+<section>
+<h2>What this setup does not do</h2>
+
+<ul>
+<li><strong>shell does not know about OpenCode's server.</strong> <code>shell list</code> can be empty while an agent is working. The list covers terminal sessions, and there is no warning when one closes in the middle of a turn.</li>
+<li><strong>Interrupting does not undo anything.</strong> Files already written and requests already sent stay as they are.</li>
+<li><strong>A new password does not stop the agent.</strong> <a href="/blog/how-to-revoke-a-shared-terminal-link-without-killing-the-process-behind-it/">Rotating it</a> disconnects viewers and leaves the client and the server alone.</li>
+<li><strong>Commands the agent left in the background were not tested.</strong> If it started a dev server, look for it with <code>ps</code> yourself.</li>
+<li><strong>Linux and Windows were not tested.</strong> On Windows, shell ends the program at once instead of sending SIGTERM first. The <a href="/platforms/">platforms page</a> lists what is checked on each system.</li>
+</ul>
+
+<p>If you run OpenCode with <code>--auto</code>, which approves everything not explicitly denied, read <a href="/blog/how-to-watch-a-coding-agent-remotely-after-you-turn-off-its-permission-prompts/">how to watch an agent that no longer asks</a> as well. An unattended turn that never waits for a yes is the one you most need to end properly.</p>
+</section>
+
+<section>
+<h2>Pilot Protocol has a daemon too</h2>
+
+<p>shell is developed by Pilot Protocol, whose networking stack for agents is split the same way: <code>pilotctl</code> is a command you run, and a background daemon holds the connections. Closing the terminal where you typed <code>pilotctl</code> leaves the daemon up. The <a href="https://pilotprotocol.network/docs/cli-reference">command reference</a> documents <code>pilotctl daemon status</code> and <code>pilotctl daemon stop</code> for checking and ending it. For another example of an agent that outlives its window, the Pilot blog has a post on <a href="https://pilotprotocol.network/blog/vs-code-1-137-runs-agent-sessions-in-their-own-process-terminal-sharing-without">VS Code running agent sessions in their own process</a>.</p>
+</section>
+
+<div class="cta"><h3>Practice the stop once</h3><p>Start OpenCode under shell with a harmless request, press esc twice from your phone, and check that the server has nothing left to resume.</p><a href="/mobile/">See the phone controls</a></div>
