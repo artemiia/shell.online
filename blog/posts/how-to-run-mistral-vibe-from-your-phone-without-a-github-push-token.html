@@ -1,0 +1,135 @@
+<p>On December 24, Mistral emailed some users of Vibe, its coding agent, to say that an unidentified outsider had reached a limited number of Vibe's cloud sandboxes, all of them created on November 3 and 4. <a href="https://www.actuia.com/en/news/mistral-ai-warns-some-vibe-users-of-an-intrusion-in-early-november/">ActuIA's account of the email</a> lists what those sandboxes may have held: source code from GitHub, uploaded files, session history, and any credentials left in them. Mistral said it could not confirm exactly what was in each one. <a href="https://www.esecurityplanet.com/threats/news-mistral-ai-vibe-sandbox-breach/">eSecurity Planet reports</a> that the company contained the intrusion within hours, and that it has not disclosed how the intruder got in or how many customers were affected.</p>
+
+<p>A <a href="https://labs.cloudsecurityalliance.org/research/csa-research-note-mistral-vibe-sandbox-intrusion-20261229-cs/">Cloud Security Alliance research note</a> from December 29 picks out the part that applies to every coding agent. Mistral's documentation says the web version's sandbox holds a <a href="https://docs.mistral.ai/vibe/code/web/sandbox-environment">GitHub App user access token</a>, which the agent uses to clone, commit and push as you. Nobody has said publicly that such a token was taken. Still, the place that runs commands written by a model is also the place that can change your repository.</p>
+
+<p>Vibe also has an open source command line version that runs on your own computer. This guide starts it in a browser link with <a href="https://github.com/TeoSlayer/shell.online">shell</a>, so you can answer it from your phone, and takes away the Git sign-in it would otherwise inherit from you. The agent commits. You read the diff and push.</p>
+
+<section>
+<h2>Before you start: if you used Vibe on the web in early November</h2>
+
+<p>Moving to the command line does nothing about a credential that has already leaked. If you had a web session on November 3 or 4, replace any password or key that was in it at the service that issued it. Then open GitHub's settings and <a href="https://docs.github.com/en/apps/using-github-apps/reviewing-and-revoking-authorization-of-github-apps">revoke the Mistral app's authorization</a>, and look through the branches, commits and workflow changes in the repositories it could reach since November 3. GitHub's enterprise audit log <a href="https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/searching-the-audit-log-for-your-enterprise">keeps Git events for seven days</a>, so the repositories themselves are the better record by now.</p>
+
+<p>If you connect the app again, Mistral's page on <a href="https://docs.mistral.ai/vibe/code/web/github-repositories-permissions">repository permissions</a> explains how to grant it selected repositories instead of all of them.</p>
+</section>
+
+<section>
+<h2>Step 1: Install Vibe and shell</h2>
+
+<p>On macOS or Linux, the <a href="https://github.com/mistralai/mistral-vibe">Vibe repository</a> gives this installer, and shell has its own:</p>
+
+<pre><code>curl -LsSf https://mistral.ai/vibe/install.sh | bash
+curl -fsSL https://shell.online/install | sh</code></pre>
+
+<p>Run <code>vibe</code> once in any project and sign in with a Mistral account or an API key, then quit. That key pays for the model and stays with Vibe. It has nothing to do with GitHub.</p>
+</section>
+
+<section>
+<h2>Step 2: Give the agent its own clone</h2>
+
+<p>Clone from the checkout you already have, not from GitHub, and make a branch for the work:</p>
+
+<pre><code>git clone --no-local ~/code/webshop ~/agents/webshop
+cd ~/agents/webshop
+git switch -c rate-limit
+git remote -v</code></pre>
+
+<p>The last command should print the path of your own checkout twice. In this clone, <code>origin</code> is a folder on your disk, so when the agent pushes its branch to <code>origin</code>, the branch lands in your local repository and goes no further. A clone also contains only what was committed. An ignored <code>.env</code> file stays behind in your checkout.</p>
+
+<p>Vibe has a <code>--worktree</code> option that also keeps its changes apart from yours. A <a href="https://git-scm.com/docs/git-worktree">worktree shares the repository's configuration</a>, including the GitHub remote, which is why this guide uses a clone.</p>
+</section>
+
+<section>
+<h2>Step 3: Write a launcher that removes the Git sign-in</h2>
+
+<p>A program you start inherits your environment, and Git then finds your credentials through it: a token in a variable, an SSH agent, or a helper that reads the system keychain. Save this as <code>~/.local/bin/nopush</code>, in a folder that is on your <code>PATH</code>, and run <code>chmod +x ~/.local/bin/nopush</code>:</p>
+
+<pre><code>#!/bin/sh
+# Run a command with no way to sign in to a Git host.
+unset GH_TOKEN GITHUB_TOKEN SSH_AUTH_SOCK GIT_ASKPASS SSH_ASKPASS
+export GIT_TERMINAL_PROMPT=0
+export GIT_CONFIG_COUNT=1
+export GIT_CONFIG_KEY_0=credential.helper
+export GIT_CONFIG_VALUE_0=
+export GIT_SSH_COMMAND=false
+export GH_CONFIG_DIR="$HOME/.config/gh-empty"
+exec "$@"</code></pre>
+
+<p>The three <a href="https://git-scm.com/docs/git-config"><code>GIT_CONFIG_</code> variables</a> add one setting on top of your configuration files: an empty <code>credential.helper</code>. Git's documentation says an <a href="https://git-scm.com/docs/gitcredentials">empty value resets the list of helpers</a>, so the keychain is never asked. <a href="https://git-scm.com/docs/git"><code>GIT_TERMINAL_PROMPT=0</code></a> makes Git fail instead of waiting for a username. <code>GIT_SSH_COMMAND=false</code> replaces <code>ssh</code> with a program that always fails, which also stops fetches from private SSH remotes, so install those dependencies first. The last variable points the GitHub CLI at <a href="https://cli.github.com/manual/gh_help_environment">a configuration folder</a> where nobody has signed in.</p>
+
+<p>Your own terminal is unchanged. Only what you start through <code>nopush</code> loses the sign-in.</p>
+</section>
+
+<section>
+<h2>Step 4: Check it before you trust it</h2>
+
+<p>Use the address of your real GitHub repository here, over HTTPS and then over SSH:</p>
+
+<pre><code>nopush git push --dry-run https://github.com/your-name/webshop.git HEAD:refs/heads/probe
+nopush git push --dry-run git@github.com:your-name/webshop.git HEAD:refs/heads/probe
+nopush gh auth status</code></pre>
+
+<p>With <a href="https://git-scm.com/docs/git-push"><code>--dry-run</code></a>, Git does everything except send the updates, so it still has to sign in, and a mistake in the script does no damage. The first command should end with <code>could not read Username for 'https://github.com': terminal prompts disabled</code>. The second should say <code>Could not read from remote repository</code>. The GitHub CLI should report that you are not logged into any hosts. If one of the pushes lists a new branch instead, a credential is still reachable, and a token written into the remote's address is the first thing to look for.</p>
+</section>
+
+<section>
+<h2>Step 5: Start Vibe in a browser link</h2>
+
+<pre><code>cd ~/agents/webshop
+shell --name vibe-webshop --auto-close 4h -- nopush vibe --approval-policy ask</code></pre>
+
+<p>shell starts the command in the background and prints a card with a link, a password and a QR code. These are the lines to check:</p>
+
+<pre><code>  Name       vibe-webshop
+  Access     view and type · end-to-end encrypted
+  Stop       shell kill -- 01EXAMPLE0</code></pre>
+
+<p>Scan the code with your phone and type the task. <code>--auto-close 4h</code> ends the process and the link after four hours if you forget them. The computer has to stay awake, because the agent is running there and not in a data center. <a href="/mobile/">The phone guide</a> covers the on-screen keys.</p>
+
+<p><code>--approval-policy ask</code> is the strictest of Vibe's four approval policies. The default, <code>accept-edits</code>, writes files in the working directory without asking and still <a href="https://docs.mistral.ai/vibe/code/safety-approvals-permissions">asks before shell commands</a>. When Vibe wants to run something you see "Allow Vibe to run this command?" above the command and up to four numbered answers. Type <code>1</code> or <code>y</code> to allow it once and <code>n</code> to refuse. I would leave "Always allow" alone on a phone: Vibe saves that answer in its configuration, where it applies to later sessions as well.</p>
+
+<div class="callout"><p><strong>The launcher is a guardrail, and the approval prompt is part of it.</strong> The agent still runs as you. In the test for this post, a command that began with <code>env -u GIT_CONFIG_COUNT git push</code> brought the credential helper straight back. Vibe shows you such a command before it runs, but only if you keep approvals on. With <code>--auto-approve</code>, use a container or a separate user account that never had your credentials.</p></div>
+</section>
+
+<section>
+<h2>Step 6: Read the diff and push it yourself</h2>
+
+<p>When the agent has committed, go to your own checkout in an ordinary terminal and fetch its branch under a name of your choosing:</p>
+
+<pre><code>cd ~/code/webshop
+git fetch ~/agents/webshop rate-limit:review/rate-limit
+git diff --stat main...review/rate-limit
+git diff main...review/rate-limit</code></pre>
+
+<p>Fetch, and do not run Git inside the agent's folder from that terminal. A repository's own configuration and hooks can start programs, the agent can write to both, and your terminal has the credentials. Git's manual gives the same advice for an untrusted <code>.git</code> directory: <a href="https://git-scm.com/docs/git#_security">clone it to get a clean copy</a> first. It adds that fetching from one carries some risk too.</p>
+
+<p>Read anything under <code>.github/workflows</code> first. Pushing a branch can start a workflow, and GitHub warns that <a href="https://docs.github.com/en/actions/reference/security/secure-use">anyone with write access to a repository can read its Actions secrets</a>. A change there deserves the same suspicion as a change to your login code. Once you are satisfied, push with your own sign-in:</p>
+
+<pre><code>git push origin review/rate-limit:rate-limit
+shell kill -- 01EXAMPLE0</code></pre>
+
+<p>The ID for the second command is on the card, and <code>shell list</code> prints it again. On the GitHub side, a rule that <a href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets">requires a pull request before merging</a> protects <code>main</code> from you as well, on a day when you read the diff too quickly.</p>
+</section>
+
+<section>
+<h2>What this setup does not do</h2>
+
+<ul>
+<li>It is not a sandbox. The agent can read any file your account can read, once you allow the command. SSH keys on disk and cloud credentials are still there. <a href="/docker/">Running shell in a container</a> is the stronger separation.</li>
+<li>It covers Git and the GitHub CLI only. Tokens for npm, AWS or a database stay in the environment unless you add them to the <code>unset</code> line. The <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">OWASP secrets cheat sheet</a> is a good source for what to shorten, rotate or remove.</li>
+<li>It does not keep your code from Mistral. The model still receives what the agent reads.</li>
+<li>The browser link is access to your computer. Anyone with the link and the password can type into Vibe, and can approve what it asks. Use <code>shell --read-only</code> for a session others only watch, and see the earlier post on <a href="/blog/how-to-revoke-a-shared-terminal-link-without-killing-the-process-behind-it/">revoking a link without stopping the process</a>. The <a href="/security/">security page</a> describes what the relay can see.</li>
+<li>shell does not notify you when Vibe is waiting for an answer.</li>
+</ul>
+
+<p>The commands were tested on a Mac with Vibe 3.2.10 in an empty home folder, a build of shell's current source, a local test relay and a stand-in model. The approval was answered through <code>shell attach</code>, not on a phone. Linux was not tested, and the launcher is a Unix shell script, so it does not apply to Windows as written.</p>
+</section>
+
+<section>
+<h2>When the agent needs to reach another machine</h2>
+
+<p>The same question comes back when agents on different computers work together: what does each one hold, and who let it in? <a href="https://pilotprotocol.network/docs/trust">Pilot Protocol's trust model</a> answers the second half per agent. An agent is private by default, another one has to ask with a stated reason, and a grant lasts until you revoke it. That gives a helper agent a way to send results to yours without a shared GitHub token between them. If you do stay with a hosted sandbox, the write-up on <a href="https://pilotprotocol.network/blog/pilot-protocol-from-a-locked-down-agent-sandbox">running Pilot from inside a locked-down one</a> shows how much of the network such a place controls.</p>
+
+<p>For more on watching an agent with its prompts turned off, which this guide avoids, read <a href="/blog/how-to-watch-a-coding-agent-remotely-after-you-turn-off-its-permission-prompts/">the earlier post on that setup</a>.</p>
+</section>
+
+<div class="cta"><h3>Start an agent that cannot push</h3><p>Install shell, put the launcher in front of your agent, and open the link on your phone. No account is needed.</p><a href="/docs/">Read the setup guide</a></div>

@@ -1,5 +1,21 @@
 [
   {
+    "slug": "how-to-run-mistral-vibe-from-your-phone-without-a-github-push-token",
+    "title": "How to Run Mistral Vibe From Your Phone Without a GitHub Push Token",
+    "description": "Run Mistral's Vibe agent on your own computer in a browser link, take away its GitHub sign-in with a small launcher, and push its work yourself after reading the diff.",
+    "category": "Guide",
+    "tags": [
+      "shell-online",
+      "mistral-vibe",
+      "coding-agents",
+      "credentials",
+      "git"
+    ],
+    "iso_date": "2027-01-01",
+    "author": "Artemii Amelin",
+    "banner": "banners/how-to-run-mistral-vibe-from-your-phone-without-a-github-push-token.webp"
+  },
+  {
     "slug": "how-to-stop-a-shared-opencode-session-so-it-stays-stopped",
     "title": "How to Stop a Shared OpenCode Session So It Stays Stopped",
     "description": "Share OpenCode's new Rust client in a browser link, and end a run in the right order, because shell kill closes the client while OpenCode's own server keeps working.",
