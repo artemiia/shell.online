@@ -1,0 +1,176 @@
+<p>On December 31, OpenAI confirmed that its desktop app for ChatGPT and Codex had been sending people's local code changes to its servers with analytics turned off. <a href="https://the-decoder.com/openais-desktop-app-kept-sending-local-code-to-its-servers-despite-privacy-opt-outs/">The Decoder's report</a> covers two independent tests. In one of them, by Clark Holton of Mooth, the message was "hi", and <a href="https://mooth.ai/blog/chatgpt-desktop-privacy-switch-bypass">the upload that followed</a> included a <code>.env.local</code> file full of fake credentials. Thibault Sottiaux of OpenAI said the bug shipped in June, that the feature is now disabled, and that the data was not used for training.</p>
+
+<p>The detail worth keeping after the bug is gone is which files went. The uploads held uncommitted edits to tracked files and the full contents of new files that Git did not ignore. In <a href="https://github.com/openai/codex/issues/71902">the GitHub issue</a> that reproduced the bug in a container, a file covered by <code>.gitignore</code> stayed on the machine.</p>
+
+<p>The same set of files turns up somewhere quite ordinary. Codex's <code>/diff</code> command <a href="https://learn.chatgpt.com/docs/developer-commands#review-changes-with-diff">shows staged changes, unstaged changes and files Git is not tracking yet</a>. That is useful when you are alone. If you run Codex through <a href="https://github.com/TeoSlayer/shell.online">shell.online</a>, which gives a terminal process on your computer a browser link, everybody on the link sees what <code>/diff</code> prints. This guide finds the files it would print, hides the ones that should stay private, and puts a check in front of the <code>shell</code> command so you do not have to remember.</p>
+
+<section>
+<h2>What you need</h2>
+
+<p>You need Git, the <code>shell</code> command (the <a href="/docs/">docs</a> cover installing it) and the Codex CLI. Two limits on the news first, so you know which problem you have:</p>
+
+<ul>
+<li>The reports are about the desktop app. Holton lists the standalone <code>codex</code> CLI as unaffected. One commenter on the issue says the VS Code extension carried the same code.</li>
+<li>If you opened a repository in the desktop app between June and the end of December, nothing below recalls what was sent. Rotate any credential that sat in an uncommitted or untracked file. <a href="https://computingforgeeks.com/codex-desktop-analytics-bug-check-fix/">ComputingForGeeks has a checklist</a> for working out which ones those are.</li>
+</ul>
+
+<p>The Git commands and the script below were run on macOS in a throwaway repository, with a stand-in for <code>shell</code>. What Codex does is taken from its documentation and from <a href="https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/tui/src/get_git_diff.rs">the source of <code>/diff</code> at the 0.180.0 tag</a>.</p>
+</section>
+
+<section>
+<h2>Step 1: List what /diff would show</h2>
+
+<p>From anywhere in the repository, run:</p>
+
+<pre><code>git status --short --untracked-files=all</code></pre>
+
+<p>A repository with a problem looks like this:</p>
+
+<pre><code> M config/dev.yml
+?? .env.local
+?? sub/ok.txt</code></pre>
+
+<p>Every line is a file whose contents <code>/diff</code> can print. <code>M</code> is a tracked file with edits. <code>??</code> is a file Git has never seen, and it is printed in full because all of it is new. The <code>--untracked-files=all</code> option matters: by default <a href="https://git-scm.com/docs/git-status"><code>git status</code></a> can collapse a new folder to one line and hide what is in it.</p>
+
+<p>Under the hood, Codex gets the untracked list from <code>git ls-files --others --exclude-standard</code>. That last flag <a href="https://git-scm.com/docs/git-ls-files">applies the standard Git exclusions</a>: every <code>.gitignore</code>, the repository's own exclude file and your global one. So a file leaves <code>/diff</code> as soon as Git ignores it.</p>
+</section>
+
+<section>
+<h2>Step 2: Ignore the files that should never appear</h2>
+
+<p>If the whole team has a <code>.env.local</code>, the pattern belongs in the shared <code>.gitignore</code>. If the file is only yours, use the exclude file, which the <a href="https://git-scm.com/docs/gitignore">gitignore manual</a> describes as the place for files specific to one person's workflow:</p>
+
+<pre><code>exclude="$(git rev-parse --git-common-dir)/info/exclude"
+printf '%s\n' '.env*' '!.env.example' &gt;&gt; "$exclude"
+git check-ignore -v .env.local</code></pre>
+
+<p>The second pattern keeps a template file visible. <code>git check-ignore -v</code> prints the file, line and pattern that matched:</p>
+
+<pre><code>.git/info/exclude:7:.env*	.env.local</code></pre>
+
+<p>No output means the file is still not ignored.</p>
+
+<div class="callout">
+<p><strong>Ignoring a file does nothing if Git already tracks it.</strong> The manual says so directly: files already tracked are not affected. If someone once committed <code>config/dev.yml</code> with a token in it, your edit to that line shows up in <code>/diff</code> whatever the ignore rules say. Replacing the token with a variable name does not help until you commit, because a diff prints the removed line too. Someone watching reads the old token in red. Commit the cleanup before you share, and rotate the token, since it is in the history.</p>
+</div>
+</section>
+
+<section>
+<h2>Step 3: Put a check in front of shell</h2>
+
+<p>Save this as <code>share-clean</code> in a folder on your <code>PATH</code>, and run <code>chmod +x</code> on it:</p>
+
+<pre><code>#!/bin/sh
+# Start shell only if this repo's uncommitted changes look free of secrets.
+root=$(git rev-parse --show-toplevel) || exit 1
+names='(^|/)(\.env[^/]*|id_(rsa|ed25519)|[^/]*\.(pem|key|p12))$'
+keys='sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|PRIVATE KEY-----'
+
+bad=$(
+  cd "$root" || exit
+  {
+    git diff --name-only
+    git diff --cached --name-only
+    git ls-files --others --exclude-standard
+  } | sort -u | while IFS= read -r f; do
+    if printf '%s\n' "$f" | grep -qE "$names"; then
+      printf '  %s (name)\n' "$f"
+    elif { git diff -- "$f"; git diff --cached -- "$f"
+           [ -f "$f" ] &amp;&amp; cat -- "$f"; } | grep -aqE "$keys"; then
+      printf '  %s (contents)\n' "$f"
+    fi
+  done
+)
+
+if [ -n "$bad" ]; then
+  printf 'not shared, look at these first:\n%s\n' "$bad" &gt;&amp;2
+  exit 1
+fi
+exec shell "$@"</code></pre>
+
+<p>It builds the same three lists <code>/diff</code> uses and tests each file twice. The first test is the file name. The second looks for a few well-known token shapes in the current file and in its diffs, which is how it catches a key you have just deleted or one that is staged but already gone from the working copy. The <code>gh</code> prefixes come from <a href="https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/">GitHub's description of its token formats</a>, and <code>AKIA</code> is the prefix AWS <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html">lists for access keys</a>.</p>
+
+<p>The script prints file names and never the matching line, so running it inside a shared terminal does not cause the leak it looks for. With a clean repository it hands over to <code>shell</code> with the arguments you gave. Otherwise it stops:</p>
+
+<pre><code>$ share-clean --read-only --name api codex
+not shared, look at these first:
+  .env.local (name)
+  config/dev.yml (contents)</code></pre>
+
+<p>The exit status is 1 and no link exists. Four patterns will miss plenty, database passwords above all. Add your own providers to <code>keys</code>. A changed <code>.env.example</code> is flagged by its name, and committing it clears that.</p>
+</section>
+
+<section>
+<h2>Step 4: Share a link that cannot type /diff</h2>
+
+<p>Once the check passes, the same command starts Codex in the background and prints the link, the password and a QR code:</p>
+
+<pre><code>share-clean --read-only --name api codex</code></pre>
+
+<p><code>--read-only</code> makes the link view-only. The relay rejects browser input, and a session started this way stays that way until it ends. This matters for <code>/diff</code> because Codex accepts the command even while a turn is running. On an interactive link, which is the default, anyone with the password can type it. They can also ask the agent to open any file it is able to read. The earlier post on <a href="/blog/a-read-only-terminal-link-for-your-coding-agent-after-plugin4shell/">read-only links for coding agents</a> goes through that choice.</p>
+
+<p>You still need to give Codex work. Do it from your own terminal:</p>
+
+<pre><code>shell list
+shell attach &lt;ID&gt;</code></pre>
+
+<p><code>shell list</code> shows the ID, and the first six characters are enough. Attaching gives you the real terminal, where you can type as usual. Press Ctrl-X, release it, then press D to leave Codex running and get your prompt back.</p>
+
+<p>Leave <code>--files</code> off. It opens regular files under the working directory to everyone on the link, read-only viewers included, and it does not consult your ignore rules. The <a href="/security/">security page</a> describes what each kind of access covers.</p>
+</section>
+
+<section>
+<h2>Step 5: Check again before you open the diff</h2>
+
+<p>The script looks once, at the start. An hour later the agent may have written a <code>.env.test</code> or a log with a token in it. Before you type <code>/diff</code> with people watching, run the command from Step 1 in a separate terminal that is not shared. It takes a second and tells you what is about to be on screen.</p>
+
+<p>If a teammate only needs the shape of the change, <code>git diff --stat</code> gives file names and line counts with no contents. It leaves untracked files out.</p>
+</section>
+
+<section>
+<h2>If a secret was already on screen</h2>
+
+<p>Treat it as leaked and change it at the provider first. <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">OWASP's secrets management guide</a> is a good reference for building that into a routine. Then deal with the link:</p>
+
+<pre><code>shell password rotate &lt;ID&gt;
+shell kill -- &lt;ID&gt;</code></pre>
+
+<p>Rotating disconnects current viewers and sets a new password while Codex keeps running. It does not clear the screen. The computer running the session keeps a bounded amount of recent terminal state for replay, so a person who joins with the new password may still see recent output. Ending the session with <code>shell kill</code> and starting a fresh one is the cleaner option. Neither command can take back something a viewer has copied.</p>
+</section>
+
+<section>
+<h2>What shell itself sends</h2>
+
+<p>After this week it is fair to ask the same question of the tool in this guide. Terminal input and output are end-to-end encrypted by default. The relay carries ciphertext and <a href="/e2ee/">can still see</a> timing, addresses, encrypted sizes, labels and session metadata. An earlier post covers <a href="/blog/end-to-end-encrypted-terminal-sharing-what-the-relay-sees-and-what-it-can-no-lon/">what the relay sees</a> in more depth. If you link an account, the command name, the host name and the timing of each session are published to it, along with the share URL with its key part removed.</p>
+
+<p>For a Codex session, three choices change that picture, and none of them is on by default:</p>
+
+<ul>
+<li><code>--no-e2ee</code> lets the relay read the terminal.</li>
+<li>An MCP grant authorizes the server to decrypt the session in memory for the agent that holds it.</li>
+<li><a href="https://raw.githubusercontent.com/TeoSlayer/shell.online/main/docs/summaries.md">Session summaries</a>, switched on for a Codex session, send the last 12 KiB of output to an attested summarizer, encrypted and with credential-shaped text redacted.</li>
+</ul>
+
+<p><code>shell help stats</code> says the optional statistics count commits and changed lines and never read file contents or diffs. <code>shell stats --json</code> prints the exact report and sends nothing. The code is <a href="https://github.com/TeoSlayer/shell.online/tree/main/cmd/shell">open to read</a> if you would rather not take a help page's word for it.</p>
+</section>
+
+<section>
+<h2>What this setup does not do</h2>
+
+<ul>
+<li>It does not stop the agent from reading an ignored file. <code>.gitignore</code> is a rule for Git. If Codex runs <code>cat .env.local</code>, the contents appear on the shared screen and go to the model provider as part of the conversation.</li>
+<li>It does not filter terminal output. <code>shell</code> shows viewers what the program prints.</li>
+<li>It is not a secret scanner. The patterns are a tripwire for common mistakes.</li>
+<li>It does not fix the Codex desktop app or confirm what OpenAI deleted. <a href="https://windowsforum.com/news/openai-codex-desktop-bug-sent-git-diffs-despite-analytics-opt-out-cleanup-delayed.459470/">Windows Forum reports</a> that on January 1 Sottiaux estimated the deletion would take about five days.</li>
+</ul>
+
+<p>I would go one step further for anything that matters and keep the value out of the project folder altogether. The Twelve-Factor App's <a href="https://12factor.net/config">advice on config</a> makes the case for environment variables. A variable the agent's process inherits can still be printed by the agent, so give it a key with a narrow scope.</p>
+</section>
+
+<section>
+<h2>When the other end is an agent</h2>
+
+<p>A browser link suits a person who wants to watch. If you want a second agent to have the review, send it the file you chose instead of your screen. <a href="https://pilotprotocol.network/docs/security">Pilot Protocol</a>, the network shell.online's developers build for agents, gives each agent its own key pair and encrypts the tunnel between two peers, and private nodes refuse connections from peers they have not approved. It has telemetry of its own, for app store use, which is on by default. <a href="https://pilotprotocol.network/docs/consent">Its consent page</a> lists each event, what is in it and the setting that turns it off.</p>
+</section>
+
+<div class="cta"><h3>Check the diff, then share the terminal</h3><p>Install shell, save the script, and start your next Codex session with a view-only link.</p><a href="/docs/">Get started with shell.online</a></div>

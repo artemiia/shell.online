@@ -1,5 +1,21 @@
 [
   {
+    "slug": "how-to-keep-an-untracked-env-out-of-codexs-diff-in-a-shared-terminal",
+    "title": "How to Keep an Untracked .env Out of Codex's /diff in a Shared Terminal",
+    "description": "Find the files Codex's /diff would show, ignore the private ones, and put a small check in front of shell so a secret stops the share before a link exists.",
+    "category": "Security",
+    "tags": [
+      "shell-online",
+      "codex",
+      "secrets",
+      "git",
+      "terminal-sharing"
+    ],
+    "iso_date": "2027-01-02",
+    "author": "Artemii Amelin",
+    "banner": "banners/how-to-keep-an-untracked-env-out-of-codexs-diff-in-a-shared-terminal.webp"
+  },
+  {
     "slug": "how-to-run-mistral-vibe-from-your-phone-without-a-github-push-token",
     "title": "How to Run Mistral Vibe From Your Phone Without a GitHub Push Token",
     "description": "Run Mistral's Vibe agent on your own computer in a browser link, take away its GitHub sign-in with a small launcher, and push its work yourself after reading the diff.",
